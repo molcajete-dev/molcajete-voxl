@@ -1,0 +1,23 @@
+molcajete-voxl
+Copyright 2026 The molcajete authors
+
+This product includes software derived from voxl
+(https://github.com/tembo/voxl), licensed under the MIT License:
+
+  voxl
+  Copyright (c) Tembo contributors
+
+  Portions derived from voxl (MIT) and adapted for molcajete:
+  - web/index.html
+  - web/favicon.ico
+  - web/src/protocol.ts
+  - web/src/worker.ts
+  - web/src/types/dom-extra.d.ts
+  - web/src/types/worklet.d.ts
+  - web/src/worklets/audio.ts
+  - web/src/worklets/mic.ts
+  - web/src/client/*.ts
+
+Bundled font keeps its own license:
+  - web/inter.woff2: Inter font, SIL Open Font License 1.1
+    (see web/inter-LICENSE.txt)

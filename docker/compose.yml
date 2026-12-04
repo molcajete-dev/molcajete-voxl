@@ -1,0 +1,11 @@
+name: molcajete-voxl
+
+services:
+  voxl-test:
+    build:
+      context: ./voxl-test
+    ports:
+      - "127.0.0.1:6901:6901/tcp"
+    environment:
+      VOXL_PASSWORD: ${VOXL_PASSWORD:-voxl-test-pass}
+    shm_size: "256m"

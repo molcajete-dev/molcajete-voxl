@@ -1,0 +1,73 @@
+export type PluginStatusKind = 'connecting' | 'connected' | 'disconnected' | 'failed';
+
+export type HostInitMessage = {
+  type: 'molcajete:host:init';
+  theme?: string;
+  locale?: string;
+  connectionName?: string;
+};
+
+export type HostDisconnectMessage = {
+  type: 'molcajete:host:disconnect';
+};
+
+type HostHandlers = {
+  onInit?: (msg: HostInitMessage) => void;
+  onDisconnect?: () => void;
+};
+
+const hasParent = () => typeof window !== 'undefined' && window.parent !== window;
+
+function postToParent(payload: Record<string, unknown>) {
+  if (!hasParent()) return;
+  window.parent.postMessage(payload, window.location.origin);
+}
+
+export function emitReady() {
+  postToParent({type: 'molcajete:plugin:ready'});
+}
+
+export function emitStatus(kind: PluginStatusKind, title?: string, detail?: string) {
+  postToParent({
+    type: 'molcajete:plugin:status',
+    kind,
+    ...(title ? {title} : {}),
+    ...(detail ? {detail} : {}),
+  });
+}
+
+export function emitStats(stats: {
+  rttMs?: number;
+  bytesToBrowser?: number;
+  bytesToHost?: number;
+}) {
+  postToParent({
+    type: 'molcajete:plugin:stats',
+    ...(typeof stats.rttMs === 'number' ? {rttMs: stats.rttMs} : {}),
+    ...(typeof stats.bytesToBrowser === 'number' ? {bytesToBrowser: stats.bytesToBrowser} : {}),
+    ...(typeof stats.bytesToHost === 'number' ? {bytesToHost: stats.bytesToHost} : {}),
+  });
+}
+
+export function emitOpenMenu() {
+  postToParent({type: 'molcajete:plugin:open-menu'});
+}
+
+export function emitLeave() {
+  postToParent({type: 'molcajete:plugin:leave'});
+}
+
+export function listenHostMessages(handlers: HostHandlers): () => void {
+  const onMessage = (event: MessageEvent) => {
+    if (event.origin !== window.location.origin) return;
+    if (!event.data || typeof event.data !== 'object') return;
+    const msg = event.data as {type?: unknown};
+    if (msg.type === 'molcajete:host:init') {
+      handlers.onInit?.(event.data as HostInitMessage);
+    } else if (msg.type === 'molcajete:host:disconnect') {
+      handlers.onDisconnect?.();
+    }
+  };
+  window.addEventListener('message', onMessage);
+  return () => window.removeEventListener('message', onMessage);
+}

@@ -1,0 +1,43 @@
+name: New feature
+description: Something molcajete-voxl cannot do yet.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - "server (HTTP API, manifest, session lifecycle, /files proxy)"
+        - "upstream (TLS verification, WebSocket proxy, policy enforcement)"
+        - "web (embedded browser player, WebCodecs, IME/input capture, files UI)"
+        - "docker (containers and test targets)"
+        - "docs"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you cannot do today, and how you work around it if you can.
+    validations:
+      required: true
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be possible once this is done.
+      placeholder: |
+        - ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: design
+    attributes:
+      label: Design
+      description: Optional. Configuration, API, schema or UI changes you have in mind.
+    validations:
+      required: false
