@@ -60,6 +60,7 @@ pub async fn ws_handler(
 async fn handle_ws(socket: WebSocket, session: Arc<ActiveSession>) {
     let (ws_id, ws_cancel) = session.attach_ws().await;
     let session_id = session.session_id.clone();
+    let mut session_metrics = SessionGuard::new();
     info!(
         session_id = %session_id,
         user = %session.username,
@@ -70,9 +71,17 @@ async fn handle_ws(socket: WebSocket, session: Arc<ActiveSession>) {
 
     let (mut browser_tx, mut browser_rx) = socket.split();
 
+    let connect_started = Instant::now();
     let upstream_stream = match connect_upstream(&session).await {
-        Ok(stream) => stream,
+        Ok(stream) => {
+            metrics::histogram!("molcajete_voxl_upstream_connect_seconds", "outcome" => "ok")
+                .record(connect_started.elapsed().as_secs_f64());
+            stream
+        }
         Err(reason) => {
+            metrics::histogram!("molcajete_voxl_upstream_connect_seconds", "outcome" => "error")
+                .record(connect_started.elapsed().as_secs_f64());
+            session_metrics.set_outcome("upstream_failed");
             warn!(session_id = %session_id, error = %reason, "Failed to connect upstream voxl WebSocket");
             let truncated: String = reason.chars().take(120).collect();
             let _ = browser_tx
@@ -159,7 +168,19 @@ async fn handle_ws(socket: WebSocket, session: Arc<ActiveSession>) {
                     let s = text.as_str();
                     match u2b_session.policy.filter_server_text(s) {
                         ServerTextAction::Forward => {
-                            u2b_bytes.fetch_add(s.len() as u64, Ordering::Relaxed);
+                            let len = s.len() as u64;
+                            u2b_bytes.fetch_add(len, Ordering::Relaxed);
+                            metrics::counter!(
+                                "molcajete_voxl_relayed_bytes_total",
+                                "direction" => "to_browser"
+                            )
+                            .increment(len);
+                            metrics::counter!(
+                                "molcajete_voxl_ws_messages_total",
+                                "direction" => "to_browser",
+                                "kind" => "text"
+                            )
+                            .increment(1);
                             if u2b_tx
                                 .send(AxumMsg::Text(s.to_owned().into()))
                                 .await
@@ -169,7 +190,19 @@ async fn handle_ws(socket: WebSocket, session: Arc<ActiveSession>) {
                             }
                         }
                         ServerTextAction::Rewrite(rewritten) => {
-                            u2b_bytes.fetch_add(rewritten.len() as u64, Ordering::Relaxed);
+                            let len = rewritten.len() as u64;
+                            u2b_bytes.fetch_add(len, Ordering::Relaxed);
+                            metrics::counter!(
+                                "molcajete_voxl_relayed_bytes_total",
+                                "direction" => "to_browser"
+                            )
+                            .increment(len);
+                            metrics::counter!(
+                                "molcajete_voxl_ws_messages_total",
+                                "direction" => "to_browser",
+                                "kind" => "text"
+                            )
+                            .increment(1);
                             if u2b_tx.send(AxumMsg::Text(rewritten.into())).await.is_err() {
                                 break;
                             }
@@ -182,7 +215,19 @@ async fn handle_ws(socket: WebSocket, session: Arc<ActiveSession>) {
                                 }
                                 pings.push_back((seq, Instant::now()));
                             }
-                            u2b_bytes.fetch_add(s.len() as u64, Ordering::Relaxed);
+                            let len = s.len() as u64;
+                            u2b_bytes.fetch_add(len, Ordering::Relaxed);
+                            metrics::counter!(
+                                "molcajete_voxl_relayed_bytes_total",
+                                "direction" => "to_browser"
+                            )
+                            .increment(len);
+                            metrics::counter!(
+                                "molcajete_voxl_ws_messages_total",
+                                "direction" => "to_browser",
+                                "kind" => "text"
+                            )
+                            .increment(1);
                             if u2b_tx
                                 .send(AxumMsg::Text(s.to_owned().into()))
                                 .await
@@ -196,7 +241,19 @@ async fn handle_ws(socket: WebSocket, session: Arc<ActiveSession>) {
                 }
                 TungMsg::Binary(bytes) => {
                     if u2b_session.policy.filter_server_binary(&bytes) {
-                        u2b_bytes.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+                        let len = bytes.len() as u64;
+                        u2b_bytes.fetch_add(len, Ordering::Relaxed);
+                        metrics::counter!(
+                            "molcajete_voxl_relayed_bytes_total",
+                            "direction" => "to_browser"
+                        )
+                        .increment(len);
+                        metrics::counter!(
+                            "molcajete_voxl_ws_messages_total",
+                            "direction" => "to_browser",
+                            "kind" => "binary"
+                        )
+                        .increment(1);
                         if u2b_tx.send(AxumMsg::Binary(bytes)).await.is_err() {
                             break;
                         }
@@ -246,10 +303,12 @@ async fn handle_ws(socket: WebSocket, session: Arc<ActiveSession>) {
                                     if front_seq < seq {
                                         pings.pop_front();
                                     } else if front_seq == seq {
-                                        let tenths = (sent_at.elapsed().as_secs_f64() * 10000.0)
-                                            .round()
-                                            as u64;
+                                        let elapsed = sent_at.elapsed();
+                                        let tenths =
+                                            (elapsed.as_secs_f64() * 10000.0).round() as u64;
                                         b2u_rtt.store(tenths, Ordering::Relaxed);
+                                        metrics::histogram!("molcajete_voxl_rtt_seconds")
+                                            .record(elapsed.as_secs_f64());
                                         pings.pop_front();
                                         break;
                                     } else {
@@ -257,7 +316,19 @@ async fn handle_ws(socket: WebSocket, session: Arc<ActiveSession>) {
                                     }
                                 }
                             }
-                            b2u_bytes.fetch_add(s.len() as u64, Ordering::Relaxed);
+                            let len = s.len() as u64;
+                            b2u_bytes.fetch_add(len, Ordering::Relaxed);
+                            metrics::counter!(
+                                "molcajete_voxl_relayed_bytes_total",
+                                "direction" => "to_host"
+                            )
+                            .increment(len);
+                            metrics::counter!(
+                                "molcajete_voxl_ws_messages_total",
+                                "direction" => "to_host",
+                                "kind" => "text"
+                            )
+                            .increment(1);
                             if up_tx
                                 .send(TungMsg::Text(s.to_owned().into()))
                                 .await
@@ -271,7 +342,19 @@ async fn handle_ws(socket: WebSocket, session: Arc<ActiveSession>) {
                 }
                 AxumMsg::Binary(bytes) => {
                     if b2u_session.policy.filter_client_binary(&bytes) {
-                        b2u_bytes.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+                        let len = bytes.len() as u64;
+                        b2u_bytes.fetch_add(len, Ordering::Relaxed);
+                        metrics::counter!(
+                            "molcajete_voxl_relayed_bytes_total",
+                            "direction" => "to_host"
+                        )
+                        .increment(len);
+                        metrics::counter!(
+                            "molcajete_voxl_ws_messages_total",
+                            "direction" => "to_host",
+                            "kind" => "binary"
+                        )
+                        .increment(1);
                         if up_tx.send(TungMsg::Binary(bytes)).await.is_err() {
                             break;
                         }
@@ -355,4 +438,32 @@ async fn connect_upstream(session: &ActiveSession) -> Result<UpstreamStream, Str
             .await
             .map_err(|e| format!("{e}"))?;
     Ok(stream)
+}
+
+struct SessionGuard {
+    started_at: Instant,
+    outcome: &'static str,
+}
+
+impl SessionGuard {
+    fn new() -> Self {
+        metrics::gauge!("molcajete_voxl_sessions_active").increment(1.0);
+        Self {
+            started_at: Instant::now(),
+            outcome: "closed",
+        }
+    }
+
+    fn set_outcome(&mut self, outcome: &'static str) {
+        self.outcome = outcome;
+    }
+}
+
+impl Drop for SessionGuard {
+    fn drop(&mut self) {
+        metrics::gauge!("molcajete_voxl_sessions_active").decrement(1.0);
+        metrics::counter!("molcajete_voxl_sessions_total", "outcome" => self.outcome).increment(1);
+        metrics::histogram!("molcajete_voxl_session_duration_seconds")
+            .record(self.started_at.elapsed().as_secs_f64());
+    }
 }

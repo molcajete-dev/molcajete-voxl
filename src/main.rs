@@ -4,10 +4,10 @@ use std::time::Duration;
 use clap::Parser;
 use tokio::net::TcpListener;
 use tracing::info;
-use tracing_subscriber::EnvFilter;
 
 use molcajete_voxl::config::{CliArgs, Config};
 use molcajete_voxl::server::{AppState, build_router};
+use molcajete_voxl::telemetry;
 use molcajete_voxl::tls::install_default_crypto_provider;
 
 #[tokio::main]
@@ -15,7 +15,9 @@ async fn main() -> anyhow::Result<()> {
     install_default_crypto_provider();
 
     let cfg = Config::from_args(CliArgs::parse())?;
-    init_tracing(&cfg.log_level);
+    telemetry::init_logging(cfg.log_format, &cfg.log_level);
+    telemetry::start(&cfg.telemetry(), "voxl").await?;
+    metrics::gauge!("molcajete_voxl_sessions_active").set(0.0);
 
     let state = AppState::new(cfg.shared_secret.clone());
 
@@ -40,15 +42,6 @@ async fn main() -> anyhow::Result<()> {
         .await?;
 
     Ok(())
-}
-
-fn init_tracing(default_level: &str) {
-    let filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_level));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(false)
-        .init();
 }
 
 async fn shutdown_signal() {

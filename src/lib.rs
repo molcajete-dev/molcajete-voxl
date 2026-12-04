@@ -4,6 +4,7 @@ pub mod manifest;
 pub mod policy;
 pub mod server;
 pub mod session;
+pub mod telemetry;
 pub mod tls;
 pub mod upstream;
 pub mod ws;
