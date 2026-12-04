@@ -1,0 +1,13 @@
+# Example configuration for molcajete-voxl.
+#
+# CLI flags and environment variables (MOLCAJETE_VOXL_*) override values
+# set here. Send SIGHUP (`pkill -HUP -x molcajete-voxl`) to toggle
+# `profiling` at runtime without dropping sessions.
+
+listen = "127.0.0.1:4832"
+# shared_secret_file = "/opt/homebrew/etc/molcajete/voxl.key"
+
+log_level = "info"
+# log_format = "json"
+# telemetry_listen = "127.0.0.1:9103"
+# profiling = false
