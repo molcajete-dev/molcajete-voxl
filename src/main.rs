@@ -3,19 +3,26 @@ use std::time::Duration;
 
 use clap::Parser;
 use tokio::net::TcpListener;
-use tracing::info;
-use tracing_subscriber::EnvFilter;
+use tracing::{error, info, warn};
 
 use molcajete_voxl::config::{CliArgs, Config};
 use molcajete_voxl::server::{AppState, build_router};
+use molcajete_voxl::telemetry;
 use molcajete_voxl::tls::install_default_crypto_provider;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     install_default_crypto_provider();
 
-    let cfg = Config::from_args(CliArgs::parse())?;
-    init_tracing(&cfg.log_level);
+    let args = CliArgs::parse();
+    let (cfg, loaded_from) = Config::load(&args)?;
+    telemetry::init_logging(cfg.log_format, &cfg.log_level);
+    match &loaded_from {
+        Some(path) => info!(path = %path.display(), "loaded configuration"),
+        None => info!("no voxl.toml found, using defaults"),
+    }
+    let telemetry_handle = telemetry::start(&cfg.telemetry(), "voxl").await?;
+    metrics::gauge!("molcajete_voxl_sessions_active").set(0.0);
 
     let state = AppState::new(cfg.shared_secret.clone());
 
@@ -25,6 +32,36 @@ async fn main() -> anyhow::Result<()> {
         loop {
             interval.tick().await;
             reaper_state.sessions.reap_expired().await;
+        }
+    });
+
+    let mut reload = telemetry::reload_signal();
+    let reload_args = args.clone();
+    let reload_startup = cfg.clone();
+    let reload_telemetry = telemetry_handle.clone();
+    let reload_task = tokio::spawn(async move {
+        while reload.changed().await.is_ok() {
+            match Config::load(&reload_args) {
+                Ok((next, _)) => {
+                    let changed = reload_startup.restart_required_changes(&next);
+                    if !changed.is_empty() {
+                        warn!(
+                            settings = ?changed,
+                            "some changed settings require a restart to take effect"
+                        );
+                    }
+                    if let Err(err) = reload_telemetry.set_profiling(next.profiling) {
+                        warn!(error = %err, "failed to toggle profiling on reload");
+                    }
+                    info!(
+                        profiling = reload_telemetry.profiling_enabled(),
+                        "reloaded configuration"
+                    );
+                }
+                Err(err) => {
+                    error!(error = %err, "configuration reload failed; keeping current settings");
+                }
+            }
         }
     });
 
@@ -38,17 +75,9 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, build_router(state))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
+    reload_task.abort();
 
     Ok(())
-}
-
-fn init_tracing(default_level: &str) {
-    let filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_level));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(false)
-        .init();
 }
 
 async fn shutdown_signal() {

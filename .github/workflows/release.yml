@@ -92,18 +92,22 @@ jobs:
             runner: ubuntu-22.04
             ext: tar.gz
             bin_ext: ""
+            cargo_profile: profiling
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
             ext: tar.gz
             bin_ext: ""
+            cargo_profile: profiling
           - target: aarch64-apple-darwin
             runner: macos-15
             ext: tar.gz
             bin_ext: ""
+            cargo_profile: profiling
           - target: x86_64-pc-windows-msvc
             runner: windows-latest
             ext: zip
             bin_ext: ".exe"
+            cargo_profile: release
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -121,12 +125,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Build molcajete-voxl (with embedded web player)
-        run: cargo build --release --locked --target ${{ matrix.target }}
+        run: cargo build --profile ${{ matrix.cargo_profile }} --locked --target ${{ matrix.target }}
 
       - name: Smoke test binary
         shell: bash
         run: |
-          TARGET_DIR="target/${{ matrix.target }}/release"
+          TARGET_DIR="target/${{ matrix.target }}/${{ matrix.cargo_profile }}"
           "${TARGET_DIR}/molcajete-voxl${{ matrix.bin_ext }}" --version
 
       - name: Package archive (Unix)
@@ -135,11 +139,12 @@ jobs:
         env:
           TAG: ${{ needs.validate-and-web.outputs.tag }}
           TARGET: ${{ matrix.target }}
+          CARGO_PROFILE: ${{ matrix.cargo_profile }}
         run: |
           STAGE="molcajete-voxl-${TAG}-${TARGET}"
           mkdir -p "${STAGE}/systemd" dist
-          cp "target/${TARGET}/release/molcajete-voxl" "${STAGE}/"
-          cp LICENSE NOTICE README.md "${STAGE}/"
+          cp "target/${TARGET}/${CARGO_PROFILE}/molcajete-voxl" "${STAGE}/"
+          cp voxl.example.toml LICENSE NOTICE README.md "${STAGE}/"
           cp deploy/systemd/molcajete-voxl.service "${STAGE}/systemd/"
           tar -czf "dist/${STAGE}.tar.gz" "${STAGE}"
 
@@ -149,11 +154,12 @@ jobs:
         env:
           TAG: ${{ needs.validate-and-web.outputs.tag }}
           TARGET: ${{ matrix.target }}
+          CARGO_PROFILE: ${{ matrix.cargo_profile }}
         run: |
           $stage = "molcajete-voxl-$env:TAG-$env:TARGET"
           New-Item -ItemType Directory -Force -Path $stage, dist | Out-Null
-          Copy-Item "target/$env:TARGET/release/molcajete-voxl.exe" "$stage/"
-          Copy-Item LICENSE, NOTICE, README.md, deploy/windows/run-voxl.ps1 "$stage/"
+          Copy-Item "target/$env:TARGET/$env:CARGO_PROFILE/molcajete-voxl.exe" "$stage/"
+          Copy-Item voxl.example.toml, LICENSE, NOTICE, README.md, deploy/windows/run-voxl.ps1 "$stage/"
           Compress-Archive -Path $stage -DestinationPath "dist/$stage.zip" -Force
 
       - uses: actions/upload-artifact@v4
@@ -197,7 +203,7 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           build-args: |
-            CARGO_PROFILE=release
+            CARGO_PROFILE=profiling
           labels: |
             org.opencontainers.image.version=${{ needs.validate-and-web.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -394,15 +400,25 @@ jobs:
 
             def install
               bin.install "molcajete-voxl"
+              pkgshare.install "voxl.example.toml"
             end
 
             def post_install
               (etc/"molcajete").mkpath
               (var/"log").mkpath
+
+              conf = etc/"molcajete/voxl.toml"
+              unless conf.exist?
+                conf.write <<~TOML
+                  # User-owned configuration for molcajete-voxl (preserved across upgrades).
+                  # Full reference: #{pkgshare}/voxl.example.toml
+                  listen = "127.0.0.1:4832"
+                TOML
+              end
             end
 
             service do
-              run [opt_bin/"molcajete-voxl", "--listen", "127.0.0.1:4832"]
+              run [opt_bin/"molcajete-voxl", "--config", etc/"molcajete/voxl.toml"]
               working_dir etc/"molcajete"
               keep_alive true
               log_path var/"log/molcajete-voxl.log"
@@ -411,11 +427,14 @@ jobs:
 
             def caveats
               <<~EOS
-                Run with a shared secret matched by molcajete-gateway ([[plugins]] id = "voxl"):
-                  molcajete-voxl --listen 127.0.0.1:4832 --shared-secret-file #{etc}/molcajete/voxl.key
+                Configuration lives in (preserved across upgrades):
+                  #{etc}/molcajete/voxl.toml
 
-                Or start without a shared secret on localhost using Homebrew services:
-                  brew services start molcajete-voxl
+                Reload `profiling` without restarting:
+                  pkill -HUP -x molcajete-voxl
+
+                Or run with a shared secret ([[plugins]] id = "voxl"):
+                  molcajete-voxl --config #{etc}/molcajete/voxl.toml --shared-secret-file #{etc}/molcajete/voxl.key
               EOS
             end
 
