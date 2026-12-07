@@ -41,14 +41,14 @@ function blocksInput(app: App, command: string): boolean {
 
 // molcajete-gateway runs this page in a sandboxed frame, where its origin is
 // opaque. A worker's script has to come from the page's own origin, which no
-// URL on the network is then; a blob the page made is, and a classic worker
-// may import its code from anywhere.
+// URL on the network is then; a data: URL is allowed, and a classic worker may
+// import its code from anywhere. A blob: URL starts the worker as well, but
+// Chrome does not count a blob made by an opaque origin as a secure context,
+// and a worker outside one has no VideoDecoder.
 function startWorker(): Worker {
 	const script = new URL('worker.js', location.href).href;
-	const loader = new Blob([`importScripts(${JSON.stringify(script)});`], {
-		type: 'text/javascript',
-	});
-	return new Worker(URL.createObjectURL(loader));
+	const loader = `importScripts(${JSON.stringify(script)});`;
+	return new Worker(`data:text/javascript,${encodeURIComponent(loader)}`);
 }
 
 function main() {
