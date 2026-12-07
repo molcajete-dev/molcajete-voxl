@@ -151,7 +151,13 @@ export type FromWorker =
 
 /** Page -> worker. */
 export type ToWorker =
-	| { t: 'init'; canvas: OffscreenCanvas; url: string; presentToMain: boolean }
+	| {
+			t: 'init';
+			canvas: OffscreenCanvas;
+			url: string;
+			presentToMain: boolean;
+			noDraw: boolean;
+	  }
 	| { t: 'send'; d: string }
 	| { t: 'sendBin'; d: ArrayBuffer }
 	| { t: 'video'; on: boolean }

@@ -4,10 +4,12 @@
 #   sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin molcajete || true
 #   sudo install -d -o molcajete -g molcajete /etc/molcajete
 #   sudo install -m 755 molcajete-voxl /usr/local/bin/molcajete-voxl
-#   # Generate a shared secret readable by both molcajete-gateway and molcajete-voxl:
-#   #   openssl rand -hex 32 | sudo tee /etc/molcajete/voxl.key >/dev/null
-#   #   sudo chown molcajete:molcajete /etc/molcajete/voxl.key
-#   #   sudo chmod 600 /etc/molcajete/voxl.key
+#   # The shared secret, which the plugin does not start without and which
+#   # molcajete-gateway needs as well ([[plugins]] shared_secret_file):
+#   openssl rand -hex 32 | sudo tee /etc/molcajete/voxl.key >/dev/null
+#   sudo chown molcajete:molcajete /etc/molcajete/voxl.key
+#   sudo chmod 600 /etc/molcajete/voxl.key
+#   echo MOLCAJETE_VOXL_SHARED_SECRET_FILE=/etc/molcajete/voxl.key | sudo tee -a /etc/molcajete/voxl.env >/dev/null
 #   sudo install -m 644 deploy/systemd/molcajete-voxl.service /etc/systemd/system/molcajete-voxl.service
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now molcajete-voxl

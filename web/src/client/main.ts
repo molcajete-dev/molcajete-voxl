@@ -39,6 +39,18 @@ function blocksInput(app: App, command: string): boolean {
 	);
 }
 
+// molcajete-gateway runs this page in a sandboxed frame, where its origin is
+// opaque. A worker's script has to come from the page's own origin, which no
+// URL on the network is then; a blob the page made is, and a classic worker
+// may import its code from anywhere.
+function startWorker(): Worker {
+	const script = new URL('worker.js', location.href).href;
+	const loader = new Blob([`importScripts(${JSON.stringify(script)});`], {
+		type: 'text/javascript',
+	});
+	return new Worker(URL.createObjectURL(loader));
+}
+
 function main() {
 	const canvas = el<HTMLCanvasElement>('screen');
 	const statusEl = el('status');
@@ -64,10 +76,7 @@ function main() {
 	const wsUrl = new URL('../ws', location.href);
 	wsUrl.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 	if (session) wsUrl.searchParams.set('session', session);
-	const workerSearch = new URLSearchParams();
-	if (params.has('nodraw')) workerSearch.set('nodraw', '1');
-	const workerQuery = workerSearch.toString();
-	const worker = new Worker('worker.js' + (workerQuery ? `?${workerQuery}` : ''));
+	const worker = startWorker();
 	const post = (m: ToWorker, transfer: Transferable[] = []) =>
 		worker.postMessage(m, transfer);
 	const app: App = {
@@ -164,7 +173,13 @@ function main() {
 
 	const offscreen = canvas.transferControlToOffscreen();
 	post(
-		{ t: 'init', canvas: offscreen, url: wsUrl.href, presentToMain: useVideo },
+		{
+			t: 'init',
+			canvas: offscreen,
+			url: wsUrl.href,
+			presentToMain: useVideo,
+			noDraw: params.has('nodraw'),
+		},
 		[offscreen]
 	);
 

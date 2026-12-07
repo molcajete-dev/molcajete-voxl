@@ -33,7 +33,10 @@ Or via CLI / environment variable:
 
 ```sh
 MOLCAJETE_PLUGINS=voxl=http://127.0.0.1:4832
+MOLCAJETE_PLUGIN_VOXL_SHARED_SECRET_FILE=/etc/molcajete/voxl.key
 ```
+
+The shared secret is required on both sides: the gateway does not start with a plugin that has none, and `molcajete-voxl` does not start without `--shared-secret-file` or `--shared-secret`.
 
 ## Prebuilt Releases
 
@@ -107,8 +110,8 @@ cargo run -- \
 | Flag / Env | Default | Description |
 | --- | --- | --- |
 | `--listen` / `MOLCAJETE_VOXL_LISTEN` | `0.0.0.0:4832` | HTTP/WebSocket bind address for manifest, `/internal/*`, `/ws`, `/files/*`, and `/client/*` |
-| `--shared-secret` / `MOLCAJETE_VOXL_SHARED_SECRET` | none | Bearer token required on `/manifest.json` and `/internal/*` |
-| `--shared-secret-file` / `MOLCAJETE_VOXL_SHARED_SECRET_FILE` | none | Path to file containing the trimmed shared secret |
+| `--shared-secret` / `MOLCAJETE_VOXL_SHARED_SECRET` | required (or the file) | Bearer token required on `/manifest.json` and `/internal/*` |
+| `--shared-secret-file` / `MOLCAJETE_VOXL_SHARED_SECRET_FILE` | required (or the secret) | Path to file containing the trimmed shared secret |
 | `--log-level` / `MOLCAJETE_VOXL_LOG_LEVEL` | `info` | `tracing` env filter |
 
 ## Development Checks
