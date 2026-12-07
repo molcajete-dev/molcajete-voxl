@@ -4,9 +4,13 @@
     Starts molcajete-voxl on Windows as an external protocol plugin for molcajete-gateway.
 
 .DESCRIPTION
-    Locates molcajete-voxl.exe and optional shared secret files from -SharedSecretFile,
+    Locates molcajete-voxl.exe and the shared secret file from -SharedSecretFile,
     $env:MOLCAJETE_VOXL_SHARED_SECRET_FILE, <scriptDir>\config\voxl.key (Scoop persist),
-    <scriptDir>\voxl.key, or %ProgramData%\molcajete\voxl.key.
+    <scriptDir>\voxl.key, or %ProgramData%\molcajete\voxl.key. The plugin does not
+    start without a shared secret, so when none of these exists, voxl.toml in the
+    working directory names none and $env:MOLCAJETE_VOXL_SHARED_SECRET is not set,
+    a random one is written to
+    <scriptDir>\config\voxl.key. molcajete-gateway needs the same secret.
 #>
 [CmdletBinding()]
 param(
@@ -51,6 +55,25 @@ if ($PSBoundParameters.ContainsKey("Listen")) {
     $env:MOLCAJETE_VOXL_LISTEN = $Listen
 } elseif (-not $env:MOLCAJETE_VOXL_LISTEN) {
     $env:MOLCAJETE_VOXL_LISTEN = $Listen
+}
+
+# A voxl.toml in the working directory may name the secret itself.
+$toml = Join-Path (Get-Location) "voxl.toml"
+$tomlHasSecret = (Test-Path $toml) -and (Select-String -Path $toml -Pattern '^\s*shared_secret' -Quiet)
+
+if (-not $resolvedSecret -and -not $env:MOLCAJETE_VOXL_SHARED_SECRET -and -not $tomlHasSecret) {
+    $configDir = Join-Path $scriptDir "config"
+    if (-not (Test-Path $configDir)) {
+        New-Item -ItemType Directory -Path $configDir | Out-Null
+    }
+    $resolvedSecret = Join-Path $configDir "voxl.key"
+    $bytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $rng.GetBytes($bytes)
+    $rng.Dispose()
+    $secret = -join ($bytes | ForEach-Object { $_.ToString("x2") })
+    Set-Content -Path $resolvedSecret -Value $secret -Encoding ASCII
+    Write-Host "Generated a shared secret in $resolvedSecret. Give molcajete-gateway the same secret ([[plugins]] shared_secret_file)."
 }
 
 if ($resolvedSecret) {

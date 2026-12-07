@@ -415,6 +415,18 @@ jobs:
                   listen = "127.0.0.1:4832"
                 TOML
               end
+
+              # The plugin does not start without a shared secret, and a
+              # configuration written before 0.3.0 names none.
+              unless conf.read.match?(/^\s*shared_secret(_file)?\s*=/)
+                key = etc/"molcajete/voxl.key"
+                unless key.exist?
+                  require "securerandom"
+                  key.write "#{SecureRandom.hex(32)}\n"
+                  key.chmod 0600
+                end
+                File.open(conf, "a") { |f| f.puts %Q(shared_secret_file = "#{key}") }
+              end
             end
 
             service do
@@ -433,8 +445,15 @@ jobs:
                 Reload `profiling` without restarting:
                   pkill -HUP -x molcajete-voxl
 
-                Or run with a shared secret ([[plugins]] id = "voxl"):
-                  molcajete-voxl --config #{etc}/molcajete/voxl.toml --shared-secret-file #{etc}/molcajete/voxl.key
+                The plugin needs a shared secret. Unless the configuration named
+                one, it was generated in:
+                  #{etc}/molcajete/voxl.key
+
+                Give molcajete-gateway the same secret:
+                  [[plugins]]
+                  id = "voxl"
+                  url = "http://127.0.0.1:4832"
+                  shared_secret_file = "#{etc}/molcajete/voxl.key"
               EOS
             end
 
@@ -496,7 +515,8 @@ jobs:
               "bin": ["molcajete-voxl.exe", "run-voxl.ps1"],
               "persist": ["config"],
               "notes": [
-                  "Optional shared secret files can be placed under $persist_dir\\config\\voxl.key.",
+                  "run-voxl.ps1 keeps the required shared secret in $persist_dir\\config\\voxl.key and creates it on the first start.",
+                  "Give molcajete-gateway the same secret ([[plugins]] shared_secret_file).",
                   "Start the plugin with run-voxl.ps1 in $dir.",
               ],
               "checkver": "github",
