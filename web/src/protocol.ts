@@ -143,6 +143,8 @@ export type FromWorker =
 	| { t: 'frames'; parts: StripeFrame[] }
 	| { t: 'status'; s: 'open' | 'closed' }
 	| { t: 'fatal'; code: number; reason: string }
+	/** The worker cannot decode video: it has no WebCodecs. Nothing was connected. */
+	| { t: 'unsupported' }
 	| { t: 'cursor'; buf: ArrayBuffer }
 	| { t: 'clipImage'; buf: ArrayBuffer }
 	| { t: 'log'; s: string }

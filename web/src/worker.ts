@@ -393,6 +393,14 @@ self.addEventListener('message', (e: MessageEvent<ToWorker>) => {
 	const m = e.data;
 	switch (m.t) {
 		case 'init':
+			// The page checks for WebCodecs before it starts this worker, but a
+			// worker can lack what its page has (outside a secure context, for
+			// one). Without this the stream would arrive and never be shown.
+			if (typeof VideoDecoder === 'undefined') {
+				stopped = true;
+				post({ t: 'unsupported' });
+				break;
+			}
 			canvas = m.canvas;
 			url = m.url;
 			presentToMain = m.presentToMain;

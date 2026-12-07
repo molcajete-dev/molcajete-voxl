@@ -77,6 +77,17 @@ function main() {
 	wsUrl.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 	if (session) wsUrl.searchParams.set('session', session);
 	const worker = startWorker();
+	// A worker whose script cannot be loaded says nothing; only its error event
+	// tells. Later errors are left alone: the worker goes on after them.
+	let workerSpoke = false;
+	worker.addEventListener('message', () => (workerSpoke = true), { once: true });
+	worker.addEventListener('error', (e) => {
+		if (workerSpoke) return;
+		const detail = e.message || t('connectionFailed');
+		statusEl.style.display = '';
+		statusEl.textContent = detail;
+		emitStatus('failed', t('connectionFailed'), detail);
+	});
 	const post = (m: ToWorker, transfer: Transferable[] = []) =>
 		worker.postMessage(m, transfer);
 	const app: App = {
@@ -287,6 +298,13 @@ function main() {
 						`${m.fps.toFixed(1)} fps  ${(m.kbps / 1000).toFixed(2)} Mbps\n` +
 						`decode ${m.decodeMs.toFixed(1)} ms  server ${m.pipeMs.toFixed(1)} ms\n${m.codec || ''} q=${m.queue}`;
 				}
+				break;
+			case 'unsupported':
+				// The page has WebCodecs (checked above) and its worker does not.
+				app.desk.w = 0;
+				statusEl.style.display = '';
+				statusEl.textContent = t('missingWebCodecs');
+				emitStatus('failed', t('connectionFailed'), t('missingWebCodecs'));
 				break;
 			case 'log':
 				console.warn('[voxl]', m.s);
