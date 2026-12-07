@@ -197,6 +197,14 @@ async fn proxy_files(
             resp_headers.insert(name, val.clone());
         }
     }
+    // The client starts a download from a link. Its frame has an opaque
+    // origin, where the link's `download` attribute counts for nothing, so
+    // only this header keeps the file from replacing the client's page.
+    if matches!(op, FileOp::Download) && status.is_success() {
+        resp_headers
+            .entry(CONTENT_DISPOSITION)
+            .or_insert(HeaderValue::from_static("attachment"));
+    }
 
     let stream = upstream_resp.bytes_stream();
     let mut response = Response::new(Body::from_stream(stream));

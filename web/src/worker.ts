@@ -14,7 +14,7 @@ import type {
 
 declare const self: DedicatedWorkerGlobalScope;
 
-const noDraw = /nodraw/.test(self.location.search);
+let noDraw = false;
 let presentToMain = false;
 let ws: WebSocket | null = null;
 let url = '';
@@ -396,6 +396,7 @@ self.addEventListener('message', (e: MessageEvent<ToWorker>) => {
 			canvas = m.canvas;
 			url = m.url;
 			presentToMain = m.presentToMain;
+			noDraw = m.noDraw;
 			ctx = get2dContext(canvas);
 			connect();
 			break;
