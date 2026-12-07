@@ -68,7 +68,6 @@ async fn main() -> anyhow::Result<()> {
     let listener = TcpListener::bind(cfg.listen).await?;
     info!(
         listen = %cfg.listen,
-        shared_secret_protected = cfg.shared_secret.is_some(),
         "molcajete-voxl plugin server listening"
     );
 
